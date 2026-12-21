@@ -10,6 +10,20 @@
       "homepage": "https://github.com/richard3025/wt-emby",
       "versions": [
         {
+          "version": "0.1.1",
+          "protocol": 1,
+          "minServerVersion": "0.17.73",
+          "platforms": [
+            "linux/amd64",
+            "linux/arm64"
+          ],
+          "url": "https://github.com/richard3025/wt-emby/releases/download/wetrakr-v0.1.1/wetrakr-0.1.1.zip",
+          "sha256": "3bda40eeb384cc7c7c1e47f3eb0b12bc6c6c5a60252b074567959c1de967808f",
+          "size": 5087220,
+          "changelog": "# 0.1.1\n\n修复首次同步后「上传 0 条、写回 0 条」的问题。\n\n- **上传扫描**：NovaEmby 的 `/Items?Filters=...` 采用「同时满足」语义，之前把 `IsPlayed,IsFavorite,IsResumable,Likes` 组合查询会返回 0 条。现在改为逐个条件查询再按条目合并（等价于 OR）。\n- **首次导入恢复**：如果同步状态里已经标记 `InitialDone` 但没有任何条目快照，会按首次导入重新扫描、重新发送 `initial`。\n- **诊断日志**：上传扫描会记录扫描/排队条数；拉取会记录写回条数；找不到本地对应媒体时记录外部 ID，方便排查。\n- **计划任务**：与后台同步撞车时不再显示为「已同步 0 条」，而是明确提示有同步在运行。",
+          "releasedAt": 1797865926
+        },
+        {
           "version": "0.1.0",
           "protocol": 1,
           "minServerVersion": "0.17.73",
