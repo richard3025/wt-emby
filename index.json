@@ -10,6 +10,20 @@
       "homepage": "https://github.com/richard3025/wt-emby",
       "versions": [
         {
+          "version": "0.1.2",
+          "protocol": 1,
+          "minServerVersion": "0.17.73",
+          "platforms": [
+            "linux/amd64",
+            "linux/arm64"
+          ],
+          "url": "https://github.com/richard3025/wt-emby/releases/download/wetrakr-v0.1.2/wetrakr-0.1.2.zip",
+          "sha256": "a6179ca72ee13da8524f380459b0bc8dac744c8e526e8f805d4e7072aef8dee0",
+          "size": 5100842,
+          "changelog": "# 0.1.2\n\n参考 `playback-reporting` 补充用户身份与本地访问的健壮性。\n\n- **双用户 ID**：链接同时记录 NovaEmby 账号主键（`InternalID`）与 Emby 兼容 API 的对外 `User.Id`（`ExternalID`）；同步优先按对外 ID 查找，用户改名后仍能继续同步，不再只依赖用户名。\n- **用户事件**：新增订阅 `user.created` / `user.updated` / `user.deleted`，维护「账号主键 → 用户名」目录（`users.json`）。用户改名会同步更新已链接账号的名字；删除用户时清理链接。\n- **按对外 ID 关联的账号**：管理员用对外 `User.Id` 链接的用户，会在播放事件 / 用户事件 / 自己打开插件页面时补上账号主键，改名后事件也能对上。\n- **不走代理访问宿主**：调用本机 NovaEmby API 的 HTTP 客户端不再使用 `HTTP_PROXY`（与 `playback-reporting` 相同），避免宿主为刮削配置的代理影响回环请求。\n- **管理接口加固**：`auth=admin` 的路由在插件内再校验一次管理员身份。",
+          "releasedAt": 1797866846
+        },
+        {
           "version": "0.1.1",
           "protocol": 1,
           "minServerVersion": "0.17.73",
