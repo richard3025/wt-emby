@@ -10,6 +10,20 @@
       "homepage": "https://github.com/richard3025/wt-emby",
       "versions": [
         {
+          "version": "0.1.3",
+          "protocol": 1,
+          "minServerVersion": "0.17.73",
+          "platforms": [
+            "linux/amd64",
+            "linux/arm64"
+          ],
+          "url": "https://github.com/richard3025/wt-emby/releases/download/wetrakr-v0.1.3/wetrakr-0.1.3.zip",
+          "sha256": "acf4d7052f66cac6bebbf0ff72f7cc3190e08f486e14e8e43aedb584af0b35d3",
+          "size": 5107859,
+          "changelog": "# 0.1.3\n\n- 新增只读诊断接口 `GET /api/wetrakr/admin/diagnose?userId=...`：返回链接的 `internalId` / `externalId` / WeTrakr 用户名、WeTrakr 账号同步设置，以及 WeTrakr 侧 tracks / ratings / favorites 快照的条目数与前几条样例，用来确认上传是否真的落库。\n- 插件状态接口补上 `internalId` / `externalId` 字段。",
+          "releasedAt": 1797867108
+        },
+        {
           "version": "0.1.2",
           "protocol": 1,
           "minServerVersion": "0.17.73",
