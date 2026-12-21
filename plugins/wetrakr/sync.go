@@ -257,6 +257,7 @@ func (a *application) syncUser(h *sdk.Host, userID string, mode syncMode, parent
 		res.applied = applied
 		res.unchanged = unchanged
 		res.progress = progress
+		h.Info("WeTrakr 拉取结果", "user", user.Name, "applied", applied, "unchanged", unchanged, "progress", progress)
 	}
 
 	writeLink(res)
@@ -302,7 +303,9 @@ func importType(t string) string {
 }
 
 func (a *application) upload(ctx context.Context, h *sdk.Host, client *wtClient, sctx *syncContext, emby *embyClient, l *link, user *embyUser, state *userState) (int, error) {
-	initial := !state.InitialDone
+	// 以前扫描失败时可能留下 InitialDone=true 但一个条目都没有的状态；
+	// 这种情况按首次导入重新来一次。
+	initial := !state.InitialDone || len(state.Items) == 0
 	items, err := emby.interestingItems(ctx, user.ID)
 	if err != nil {
 		return 0, err
@@ -393,6 +396,7 @@ func (a *application) upload(ctx context.Context, h *sdk.Host, client *wtClient,
 		}
 		payloads = append(payloads, payload)
 	}
+	h.Info("WeTrakr 上传扫描", "user", user.Name, "initial", initial, "scanned", len(items), "queued", len(payloads))
 
 	if len(payloads) == 0 {
 		if initial {
@@ -750,6 +754,8 @@ func (a *application) applyRow(ctx context.Context, h *sdk.Host, emby *embyClien
 		h.Debug("WeTrakr：查找本地条目失败", "type", row.Type, "error", err.Error())
 	}
 	if len(items) == 0 {
+		h.Debug("WeTrakr：WeTrakr 的条目在本机找不到对应媒体",
+			"type", row.Type, "tmdb", idText(row.Ids), "season", ptrText(row.Season), "episode", ptrText(row.Episode))
 		return 0
 	}
 	applied := 0
@@ -1104,9 +1110,11 @@ func (a *application) taskSync(h *sdk.Host, t *sdk.Task) (string, error) {
 			continue
 		}
 		res, err := a.syncUser(h, l.UserID, syncFull, t.Context)
+		a.logSyncResult(h, l.UserID, l.UserName, res, err)
 		if err != nil {
 			lastErr = err
-			a.logSyncResult(h, l.UserID, l.UserName, res, err)
+		} else if res.busy {
+			lastErr = errors.New("有另一个同步正在运行，请稍后再试")
 		} else {
 			okCount++
 			total.uploaded += res.uploaded
@@ -1253,3 +1261,22 @@ func (a *application) pendingSyncSoon(userID string) { a.noteActive(userID) }
 
 // 供 JSON 解析一些没有用到的类型（避免误报未使用）。
 var _ = json.Number("")
+
+func idText(ids extIDs) string {
+	switch {
+	case ids.Tmdb != nil:
+		return "tmdb:" + strconv.FormatInt(*ids.Tmdb, 10)
+	case ids.Imdb != "":
+		return "imdb:" + ids.Imdb
+	case ids.Tvdb != nil:
+		return "tvdb:" + strconv.FormatInt(*ids.Tvdb, 10)
+	}
+	return ""
+}
+
+func ptrText(v *int) string {
+	if v == nil {
+		return ""
+	}
+	return strconv.Itoa(*v)
+}

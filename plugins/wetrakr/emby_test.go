@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -106,5 +107,51 @@ func TestEmbyErrorResponse(t *testing.T) {
 	c := &embyClient{base: srv.URL, key: "bad", hc: &http.Client{Timeout: 5 * time.Second}}
 	if _, err := c.listUsers(context.Background()); err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+func TestInterestingItemsUnionsSeparateFilters(t *testing.T) {
+	// NovaEmby 的 Filters 是 AND 语义：组合查询会返回 0。插件必须逐个条件查询。
+	var seenFilters []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/emby/Users/u1/Items" {
+			http.NotFound(w, r)
+			return
+		}
+		f := r.URL.Query().Get("Filters")
+		seenFilters = append(seenFilters, f)
+		items := ""
+		switch f {
+		case "IsPlayed":
+			items = `{"Id":"m1","Name":"One","Type":"Movie"}`
+		case "IsFavorite":
+			items = `{"Id":"m2","Name":"Two","Type":"Movie"}`
+		case "IsResumable":
+			items = `{"Id":"m3","Name":"Three","Type":"Movie"}`
+		case "Likes":
+			items = ``
+		}
+		if items == "" {
+			_, _ = w.Write([]byte(`{"Items":[],"TotalRecordCount":0}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"Items":[` + items + `],"TotalRecordCount":1}`))
+	}))
+	defer srv.Close()
+	c := &embyClient{base: srv.URL, key: "key", hc: &http.Client{Timeout: 5 * time.Second}}
+	items, err := c.interestingItems(context.Background(), "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 3 {
+		t.Fatalf("want 3 items from union, got %d: %+v (filters seen: %v)", len(items), items, seenFilters)
+	}
+	if len(seenFilters) != 4 {
+		t.Fatalf("expected 4 single-filter queries, saw %v", seenFilters)
+	}
+	for _, f := range seenFilters {
+		if strings.Contains(f, ",") {
+			t.Fatalf("combined filters would use AND semantics on NovaEmby: %q", f)
+		}
 	}
 }

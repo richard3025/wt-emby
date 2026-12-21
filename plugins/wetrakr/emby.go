@@ -232,22 +232,44 @@ func (c *embyClient) series(ctx context.Context, userID string) ([]embyItem, err
 }
 
 // interestingItems 返回有观看/续播/收藏状态，或被点过赞的条目。
+//
+// 注意：NovaEmby 的 Filters 是「同时满足」语义（AND），传
+// IsPlayed,IsFavorite,IsResumable 会得到 0 条。这里逐个筛选条件查询再按条目
+// ID 合并（等价于 OR），每页只取需要的字段。
 func (c *embyClient) interestingItems(ctx context.Context, userID string) ([]embyItem, error) {
-	makeQuery := func(withFilters bool) url.Values {
+	base := func() url.Values {
 		q := url.Values{}
 		q.Set("IncludeItemTypes", "Movie,Episode,Series")
 		q.Set("Fields", "ProviderIds,Path")
-		if withFilters {
-			q.Set("Filters", "IsPlayed,IsFavorite,IsResumable,Likes")
-		}
 		return q
 	}
-	items, err := c.allItems(ctx, userID, makeQuery(true))
-	if err == nil {
-		return items, nil
+	seen := map[string]bool{}
+	var out []embyItem
+	var firstErr error
+	ok := 0
+	for _, filter := range []string{"IsPlayed", "IsFavorite", "IsResumable", "Likes"} {
+		q := base()
+		q.Set("Filters", filter)
+		items, err := c.allItems(ctx, userID, q)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		ok++
+		for _, it := range items {
+			if it.ID == "" || seen[it.ID] {
+				continue
+			}
+			seen[it.ID] = true
+			out = append(out, it)
+		}
 	}
-	// 有的版本不接受 Likes 之类的筛选值：退回不带筛选条件（慢一些但正确）。
-	return c.allItems(ctx, userID, makeQuery(false))
+	if ok == 0 && firstErr != nil {
+		return nil, firstErr
+	}
+	return out, nil
 }
 
 func (c *embyClient) episodesOf(ctx context.Context, userID, seriesID string) ([]embyItem, error) {
