@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WeTrakr</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --text: #14171c;
+    --muted: #5c6472;
+    --line: #e3e7ee;
+    --accent: #2563eb;
+    --accent-soft: #e8effd;
+    --ok: #15803d;
+    --ok-soft: #e4f6ea;
+    --warn: #b45309;
+    --warn-soft: #fdf1dc;
+    --bad: #b91c1c;
+    --bad-soft: #fde9e9;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 8px 24px rgba(15, 23, 42, .04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161d;
+      --card: #1a202a;
+      --text: #eef1f6;
+      --muted: #9aa4b4;
+      --line: #2c3543;
+      --accent: #7fb2ff;
+      --accent-soft: #1f2f47;
+      --ok: #7ee2a2;
+      --ok-soft: #18321f;
+      --warn: #f3c07a;
+      --warn-soft: #3a2c13;
+      --bad: #ff9d9d;
+      --bad-soft: #3d1c1c;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px 16px 48px; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 4px 2px 18px; }
+  .top h1 { margin: 0; font-size: 26px; letter-spacing: -.01em; }
+  .sub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .sub a { color: var(--accent); text-decoration: none; }
+  .pill { flex: none; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-bottom: 16px; box-shadow: var(--shadow); }
+  .card h2 { margin: 0 0 12px; font-size: 17px; }
+  .card h2 .small { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; vertical-align: 2px; }
+  .row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .spread { justify-content: space-between; }
+  .status-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: var(--ok); }
+  .dot.bad { background: var(--bad); }
+  .chip { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .chip.ok { background: var(--ok-soft); color: var(--ok); }
+  .chip.bad { background: var(--bad-soft); color: var(--bad); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn); }
+  .chip.muted { background: var(--bg); color: var(--muted); }
+  .meta { margin-top: 10px; color: var(--muted); font-size: 13px; display: grid; gap: 3px; }
+  .actions { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn { appearance: none; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); padding: 7px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.08); color: #fff; }
+  .btn.sm { padding: 4px 10px; font-size: 13px; border-radius: 8px; }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .codebox { margin-top: 14px; padding: 14px 16px; border: 1px dashed var(--line); border-radius: 12px; background: var(--bg); }
+  .codebox .code { font: 700 26px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .08em; margin: 4px 0 8px; }
+  .codebox p { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+  .codebox a { color: var(--accent); }
+  .warn { margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 13px; }
+  .bad { background: var(--bad-soft); color: var(--bad); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--bg); white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  td.acts { text-align: right; white-space: nowrap; }
+  td.acts .btn { margin-left: 4px; }
+  .uname { font-weight: 600; }
+  .uid { color: var(--muted); font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
+  .libs { margin-top: 14px; }
+  .libs .lib { display: inline-flex; align-items: center; gap: 6px; margin: 0 8px 8px 0; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; color: var(--muted); }
+  .libs .lib.ex { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
+  .hint { color: var(--muted); font-size: 12px; }
+  .about { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+  .about li { margin: 4px 0; }
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px); opacity: 0; pointer-events: none; padding: 9px 16px; border-radius: 10px; background: #111827; color: #fff; font-size: 13px; transition: opacity .18s ease, transform .18s ease; z-index: 50; max-width: 90vw; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; vertical-align: -1px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (max-width: 640px) {
+    body { padding: 14px 10px 36px; }
+    .card { padding: 14px; border-radius: 14px; }
+    .top h1 { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>WeTrakr</h1>
+      <p class="sub">把播放、观看记录、续播点、收藏和评分与 <a href="https://wetrakr.com" target="_blank" rel="noreferrer">wetrakr.com</a> 同步</p>
+    </div>
+    <span id="version" class="pill"></span>
+  </div>
+
+  <div id="me" class="card"></div>
+  <div id="meCode" class="card codebox" hidden></div>
+
+  <div id="admin" class="card" hidden>
+    <h2>所有用户 <span class="small">管理员</span></h2>
+    <div id="adminWarn" class="warn" hidden></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>用户</th><th>状态</th><th>最近同步</th><th style="text-align:right">操作</th></tr>
+        </thead>
+        <tbody id="users"></tbody>
+      </table>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="syncAll" class="btn">同步全部</button>
+      <span class="hint" id="adminHint"></span>
+    </div>
+    <div id="libs" class="libs"></div>
+  </div>
+
+  <div class="card">
+    <h2>关于</h2>
+    <ul class="about">
+      <li>播放开始、暂停、继续、停止会实时上报 WeTrakr（Now Playing / 看完），不需要 API Key，只要链接账号。</li>
+      <li>观看记录、续播点、收藏和评分通过后台同步：首次全量，之后只传变化。需要在插件设置里填写 NovaEmby 地址和 API Key。</li>
+      <li>双向同步哪些内容由 WeTrakr 账号里的「Settings → Emby」决定；NovaEmby 这边也可以在插件设置里关闭上传或下载方向。</li>
+      <li>每个用户只需链接自己的 WeTrakr 账号一次。管理员可以在上面的「所有用户」表格里替任何用户完成链接。</li>
+      <li>本插件是 NovaEmby 插件（协议 1），与 WeTrakr 官方的 Emby .NET 插件功能对应，但不是同一个程序。</li>
+    </ul>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+<script>
+(function () {
+  var meData = null;
+  var pollTimer = null;
+  var reloadTimer = null;
+
+  function csrf() {
+    var m = document.cookie.match(/(?:^|; )nova_csrf=([^;]*)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+
+  function api(path, method, body) {
+    method = method || 'GET';
+    var opt = { method: method, headers: { Accept: 'application/json' }, credentials: 'same-origin' };
+    if (method !== 'GET') opt.headers['X-Nova-CSRF'] = csrf();
+    if (body !== undefined && body !== null) {
+      opt.headers['Content-Type'] = 'application/json';
+      opt.body = JSON.stringify(body);
+    }
+    return fetch(path, opt).then(function (r) {
+      return r.text().then(function (t) {
+        var d = {};
+        try { d = t ? JSON.parse(t) : {}; } catch (e) { d = { error: t || ('HTTP ' + r.status) }; }
+        if (!r.ok) throw new Error(d.error || d.message || ('HTTP ' + r.status));
+        return d;
+      });
+    });
+  }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+  }
+
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast show';
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.className = 'toast'; }, 2800);
+  }
+
+  function stopPoll() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+
+  function startPoll(scope, userId, userName, interval) {
+    stopPoll();
+    var iv = Math.max(2, Number(interval) || 5) * 1000;
+    pollTimer = setInterval(function () {
+      api('/api/wetrakr/' + scope + '/connect/poll', 'POST', { userId: userId || '', userName: userName || '' }).then(function (d) {
+        if (d.status === 'linked') {
+          stopPoll();
+          toast('已链接 WeTrakr' + (d.username ? '：' + d.username : ''));
+          loadMe();
+          if (meData && meData.admin) loadAdmin();
+        } else if (d.status === 'expired' || d.status === 'denied' || d.status === 'none') {
+          stopPoll();
+          toast('链接未完成：' + (d.error || d.status));
+          loadMe();
+          if (meData && meData.admin) loadAdmin();
+        }
+      }).catch(function () {});
+    }, iv);
+  }
+
+  function reloadSoon(ms) {
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(function () { loadMe(); if (meData && meData.admin) loadAdmin(); }, ms || 20000);
+  }
+
+  // ───── 我的账户 ─────
+
+  function renderMe() {
+    var box = document.getElementById('me');
+    var code = document.getElementById('meCode');
+    box.innerHTML = '';
+    code.hidden = true;
+    code.innerHTML = '';
+    if (!meData) return;
+    var link = meData.link || {};
+    var h = el('h2', '', '我的账户');
+    box.appendChild(h);
+
+    var line = el('div', 'status-line');
+    if (link.linked) {
+      line.appendChild(el('span', 'dot ' + (link.invalid ? 'bad' : 'ok')));
+      line.appendChild(el('span', '', link.invalid ? '链接已失效' : '已链接'));
+      if (link.wetrakrUsername) line.appendChild(el('span', 'chip muted', 'WeTrakr：' + link.wetrakrUsername));
+      if (link.invalid) line.appendChild(el('span', 'chip bad', '需要重新链接'));
+    } else {
+      line.appendChild(el('span', 'dot'));
+      line.appendChild(el('span', '', '还没有链接 WeTrakr 账号'));
+    }
+    box.appendChild(line);
+
+    var meta = el('div', 'meta');
+    if (link.linked) {
+      if (link.linkedAt) meta.appendChild(el('span', '', '链接时间：' + link.linkedAt));
+      if (link.lastScrobbleAt) meta.appendChild(el('span', '', '最近一次实时上报：' + link.lastScrobbleAt));
+      if (link.lastSyncAt) meta.appendChild(el('span', '', '最近一次同步：' + link.lastSyncAt + (link.lastSyncResult ? ' · ' + link.lastSyncResult : '')));
+      if (link.nextCheckAt) meta.appendChild(el('span', '', '下次检查变化：' + link.nextCheckAt));
+    }
+    if (meta.childNodes.length) box.appendChild(meta);
+
+    if (!meData.apiConfigured) {
+      var w = el('div', 'warn', '还没有填写 NovaEmby 地址或 API Key：实时播放仍会上报，但观看记录、续播点、收藏和评分的双向同步不可用。请到「插件设置」里填写。');
+      w.style.marginTop = '12px';
+      box.appendChild(w);
+    }
+
+    var actions = el('div', 'actions');
+    if (link.linked) {
+      if (link.invalid) {
+        var b1 = el('button', 'btn primary', '重新链接');
+        b1.onclick = function () { startSelf(); };
+        actions.appendChild(b1);
+      } else {
+        var bs = el('button', 'btn', '立即同步');
+        bs.onclick = function () { syncNow(true); };
+        actions.appendChild(bs);
+      }
+      var bu = el('button', 'btn', '解除链接');
+      bu.onclick = function () {
+        if (!confirm('解除这个 WeTrakr 链接？同步状态也会重置。')) return;
+        api('/api/wetrakr/me/disconnect', 'POST', {}).then(function () { toast('已解除链接'); stopPoll(); loadMe(); }).catch(err);
+      };
+      actions.appendChild(bu);
+    } else if (link.pendingCode) {
+      var bc = el('button', 'btn', '取消链接');
+      bc.onclick = function () {
+        api('/api/wetrakr/me/connect/cancel', 'POST', {}).then(function () { stopPoll(); loadMe(); }).catch(err);
+      };
+      actions.appendChild(bc);
+    } else {
+      var bl = el('button', 'btn primary', '链接 WeTrakr');
+      bl.onclick = function () { startSelf(); };
+      actions.appendChild(bl);
+    }
+    box.appendChild(actions);
+
+    if (link.pendingCode) {
+      code.hidden = false;
+      code.appendChild(el('div', '', '在 WeTrakr 激活页面输入下面的一次性代码：'));
+      code.appendChild(el('div', 'code', link.pendingCode));
+      var a = el('a', '', '打开 wetrakr.com/activate');
+      a.href = link.pendingUrl || 'https://wetrakr.com/activate?platform=emby';
+      a.target = '_blank';
+      a.rel = 'noreferrer';
+      code.appendChild(a);
+      code.appendChild(el('p', '', '等待授权中… 页面会自动刷新状态。'));
+      startPoll('me', '', '', 5);
+    }
+  }
+
+  function startSelf() {
+    api('/api/wetrakr/me/connect/start', 'POST', {}).then(function (d) {
+      toast('已生成激活码');
+      loadMe();
+      if (d.interval) setTimeout(function () { loadMe(); }, 600);
+    }).catch(err);
+  }
+
+  function syncNow(silent) {
+    api('/api/wetrakr/me/sync', 'POST', {}).then(function () {
+      if (!silent) return;
+      toast('已开始同步，稍后自动刷新');
+      reloadSoon(25000);
+    }).catch(err);
+  }
+
+  function err(e) { toast(e && e.message ? e.message : String(e)); }
+
+  function loadMe() {
+    return api('/api/wetrakr/me').then(function (d) {
+      meData = d;
+      document.getElementById('version').textContent = 'v' + (d.version || '?');
+      renderMe();
+      var admin = document.getElementById('admin');
+      if (d.admin) { admin.hidden = false; loadAdmin(); } else { admin.hidden = true; }
+    }).catch(err);
+  }
+
+  // ───── 管理员：所有用户 ─────
+
+  function loadAdmin() {
+    return api('/api/wetrakr/status').then(function (d) { renderAdmin(d); }).catch(function (e) {
+      var box = document.getElementById('adminWarn');
+      box.hidden = false;
+      box.className = 'warn bad';
+      box.textContent = '读取用户列表失败：' + e.message;
+    });
+  }
+
+  function renderAdmin(d) {
+    var warn = document.getElementById('adminWarn');
+    if (!d.apiConfigured) {
+      warn.hidden = false;
+      warn.className = 'warn';
+      warn.textContent = '未配置 NovaEmby 地址 / API Key：只能看到已链接的用户，无法列出服务器上的全部用户，双向同步也不可用。请在「插件设置」里填写。';
+    } else if (d.embyError) {
+      warn.hidden = false;
+      warn.className = 'warn bad';
+      warn.textContent = '调用 NovaEmby API 失败：' + d.embyError;
+    } else {
+      warn.hidden = true;
+    }
+    document.getElementById('adminHint').textContent = 'API：' + (d.apiConfigured ? '已配置' : '未配置') + ' · 后台检查间隔 ' + d.settings.checkIntervalMin + ' 分钟（最长 ' + d.settings.maxCheckIntervalHr + ' 小时）';
+
+    var tbody = document.getElementById('users');
+    tbody.innerHTML = '';
+    var users = d.users || [];
+    if (!users.length) {
+      var tr0 = el('tr');
+      var td0 = el('td', '', d.apiConfigured ? '没有用户' : '没有已链接的用户（未配置 API 时只有链接过的用户会出现在这里）');
+      td0.colSpan = 4;
+      td0.style.color = 'var(--muted)';
+      tr0.appendChild(td0);
+      tbody.appendChild(tr0);
+    }
+    users.forEach(function (u) {
+      var tr = el('tr');
+      var td1 = el('td');
+      td1.appendChild(el('div', 'uname', u.name || u.userName || u.id));
+      td1.appendChild(el('div', 'uid', u.id));
+      tr.appendChild(td1);
+
+      var td2 = el('td');
+      if (u.linked) {
+        td2.appendChild(el('span', 'chip ' + (u.invalid ? 'bad' : 'ok'), u.invalid ? '已失效' : '已链接'));
+        if (u.wetrakrUsername) td2.appendChild(document.createTextNode(' ' + u.wetrakrUsername));
+      } else if (u.pendingCode) {
+        td2.appendChild(el('span', 'chip warn', '待授权 ' + u.pendingCode));
+      } else {
+        td2.appendChild(el('span', 'chip muted', '未链接'));
+      }
+      if (u.pendingUrl && !u.linked) {
+        var pa = el('a', '', ' 激活页面');
+        pa.href = u.pendingUrl;
+        pa.target = '_blank';
+        pa.rel = 'noreferrer';
+        pa.style.fontSize = '12px';
+        td2.appendChild(pa);
+      }
+      tr.appendChild(td2);
+
+      var td3 = el('td');
+      td3.style.fontSize = '12px';
+      td3.style.color = 'var(--muted)';
+      td3.textContent = u.lastSyncAt ? (u.lastSyncAt + (u.lastSyncResult ? ' · ' + u.lastSyncResult : '')) : (u.lastSyncResult || '—');
+      tr.appendChild(td3);
+
+      var td4 = el('td', 'acts');
+      if (u.linked) {
+        var s = el('button', 'btn sm', '同步');
+        s.onclick = function () {
+          api('/api/wetrakr/admin/sync', 'POST', { userId: u.id, userName: u.name || u.userName || '' }).then(function () {
+            toast('已开始同步：' + (u.name || u.id));
+            reloadSoon(25000);
+          }).catch(err);
+        };
+        td4.appendChild(s);
+        var dbtn = el('button', 'btn sm', '解除');
+        dbtn.onclick = function () {
+          if (!confirm('解除 ' + (u.name || u.id) + ' 的 WeTrakr 链接？')) return;
+          api('/api/wetrakr/admin/disconnect', 'POST', { userId: u.id, userName: u.name || u.userName || '' }).then(function () { toast('已解除'); loadAdmin(); }).catch(err);
+        };
+        td4.appendChild(dbtn);
+      } else {
+        var lbtn = el('button', 'btn sm primary', u.pendingCode ? '重新生成' : '链接');
+        lbtn.onclick = function () {
+          api('/api/wetrakr/admin/connect/start', 'POST', { userId: u.id, userName: u.name || u.userName || '' }).then(function () {
+            toast('已生成激活码');
+            loadAdmin();
+          }).catch(err);
+        };
+        td4.appendChild(lbtn);
+      }
+      tr.appendChild(td4);
+      tbody.appendChild(tr);
+    });
+
+    var libs = document.getElementById('libs');
+    libs.innerHTML = '';
+    (d.libraries || []).forEach(function (lib) {
+      var s = el('span', 'lib' + (lib.excluded ? ' ex' : ''), lib.name + (lib.excluded ? ' · 已跳过' : ''));
+      libs.appendChild(s);
+    });
+
+    // 有待授权的用户时，自动轮询
+    var pending = users.filter(function (u) { return u.pendingCode; });
+    if (pending.length === 1 && !pollTimer) {
+      var p = pending[0];
+      startPoll('admin', p.id, p.name || p.userName || '', 5);
+    }
+  }
+
+  document.getElementById('syncAll').onclick = function () {
+    api('/api/wetrakr/admin/sync', 'POST', {}).then(function () {
+      toast('已开始同步全部用户');
+      reloadSoon(30000);
+    }).catch(err);
+  };
+
+  // 初始化
+  if (meData && meData.link && meData.link.pendingCode) {
+    startPoll('me', '', '', 5);
+  }
+  loadMe();
+})();
+</script>
+</body>
+</html>

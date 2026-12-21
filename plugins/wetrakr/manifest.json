@@ -1,0 +1,184 @@
+{
+  "id": "wetrakr",
+  "name": "WeTrakr",
+  "version": "0.1.0",
+  "protocol": 1,
+  "description": "把 NovaEmby 的播放、观看记录、续播点、收藏和评分同步到 WeTrakr（wetrakr.com），并把在其他地方观看的记录写回 NovaEmby。WeTrakr 官方 Emby 插件（.NET DLL）不能直接在 NovaEmby 运行，这是用 NovaEmby 插件协议 1 重写的版本；实时播放上报开箱即用，双向同步需要填写 NovaEmby 的 API Key。",
+  "author": "richard3025",
+  "homepage": "https://github.com/richard3025/wt-emby",
+  "minServerVersion": "0.17.73",
+  "entry": {
+    "linux/amd64": "bin/wetrakr-linux-amd64",
+    "linux/arm64": "bin/wetrakr-linux-arm64"
+  },
+  "events": [
+    "playback.started",
+    "playback.paused",
+    "playback.stopped",
+    "user.deleted"
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/wetrakr/page",
+      "auth": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wetrakr/me",
+      "auth": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wetrakr/me/connect/start",
+      "auth": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wetrakr/me/connect/poll",
+      "auth": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wetrakr/me/connect/cancel",
+      "auth": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wetrakr/me/disconnect",
+      "auth": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wetrakr/me/sync",
+      "auth": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wetrakr/status",
+      "auth": "admin"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wetrakr/admin/connect/start",
+      "auth": "admin"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wetrakr/admin/connect/poll",
+      "auth": "admin"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wetrakr/admin/connect/cancel",
+      "auth": "admin"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wetrakr/admin/disconnect",
+      "auth": "admin"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wetrakr/admin/sync",
+      "auth": "admin"
+    },
+    {
+      "method": "POST",
+      "path": "/api/wetrakr/admin/reset",
+      "auth": "admin"
+    }
+  ],
+  "page": {
+    "title": "WeTrakr",
+    "path": "/api/wetrakr/page",
+    "icon": "refresh-cw"
+  },
+  "config": [
+    {
+      "key": "apiBaseUrl",
+      "type": "string",
+      "label": "WeTrakr API 地址",
+      "description": "默认 https://api.wetrakr.com，一般不用改。使用测试环境时才修改。",
+      "default": "https://api.wetrakr.com",
+      "maxLength": 200
+    },
+    {
+      "key": "scrobblePlaying",
+      "type": "bool",
+      "label": "实时上报播放",
+      "description": "播放开始、暂停、继续、停止时立即上报 WeTrakr（Now Playing 与看完记录）。不需要 API Key。",
+      "default": true
+    },
+    {
+      "key": "syncToWeTrakr",
+      "type": "bool",
+      "label": "同步 NovaEmby → WeTrakr",
+      "description": "把已看、续播进度、收藏和评分上传到 WeTrakr：首次全量，之后只传变化。需要 NovaEmby 地址和 API Key。",
+      "default": true
+    },
+    {
+      "key": "syncFromWeTrakr",
+      "type": "bool",
+      "label": "同步 WeTrakr → NovaEmby",
+      "description": "把在其他地方（Kodi、Plex、网页等）的观看记录、续播点、收藏和评分写回 NovaEmby。需要 NovaEmby 地址和 API Key。",
+      "default": true
+    },
+    {
+      "key": "serverUrl",
+      "type": "string",
+      "label": "NovaEmby 地址（服务端调用）",
+      "description": "插件读写用户观看数据时访问本机 NovaEmby 的地址，例如 http://127.0.0.1:8098。可在 NovaEmby 控制台确认端口；留空则只做实时播放上报。",
+      "default": "",
+      "maxLength": 200,
+      "placeholder": "http://127.0.0.1:8098"
+    },
+    {
+      "key": "apiKey",
+      "type": "secret",
+      "label": "NovaEmby API Key",
+      "description": "在 NovaEmby 控制台 → API 密钥里创建，权限等同于管理员。仅用于读取/写入用户的观看记录、收藏、评分和续播点，插件不会把它发往 WeTrakr。双向同步必填。",
+      "default": ""
+    },
+    {
+      "key": "checkIntervalMinutes",
+      "type": "int",
+      "label": "检查新变化的间隔（分钟）",
+      "description": "后台多久向 WeTrakr 检查一次新变化。一直没变化时会逐步退避到下面的最长间隔。",
+      "default": 30,
+      "min": 5,
+      "max": 720
+    },
+    {
+      "key": "maxCheckIntervalHours",
+      "type": "int",
+      "label": "无变化时的最长间隔（小时）",
+      "description": "WeTrakr 一直没有新变化时，最多间隔多久检查一次。",
+      "default": 6,
+      "min": 1,
+      "max": 48
+    },
+    {
+      "key": "excludedLibraries",
+      "type": "text",
+      "label": "跳过的媒体库",
+      "description": "不做上报、不同步的媒体库。每行填一个媒体库名称或 ID（插件页面下方能看到当前服务器上的媒体库）。留空表示全部媒体库。",
+      "default": ""
+    }
+  ],
+  "memoryLimitMb": 128,
+  "tasks": [
+    {
+      "key": "Sync",
+      "name": "同步 WeTrakr 媒体库",
+      "description": "与 WeTrakr 做一次完整的双向同步：观看记录、续播点、收藏和评分。日常变化由插件后台自动同步，这里是每日兜底（也可以手动运行）。",
+      "defaultEnabled": true,
+      "defaultTriggers": [
+        {
+          "type": "daily",
+          "time": "03:30"
+        }
+      ]
+    }
+  ]
+}
