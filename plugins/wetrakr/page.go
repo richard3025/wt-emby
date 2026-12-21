@@ -55,6 +55,9 @@ func (a *application) routes() map[string]sdk.HandlerFunc {
 		"POST /api/wetrakr/admin/reset": func(h *sdk.Host, r *sdk.Request) *sdk.Response {
 			return adminOnly(func(h *sdk.Host, r *sdk.Request) *sdk.Response { return a.handleAdminReset(r) })(h, r)
 		},
+		"GET /api/wetrakr/admin/diagnose": func(h *sdk.Host, r *sdk.Request) *sdk.Response {
+			return adminOnly(a.handleAdminDiagnose)(h, r)
+		},
 	}
 }
 
@@ -102,6 +105,8 @@ func (a *application) statusFor(id, name string) map[string]any {
 			"invalid":         l.Invalid,
 			"userId":          l.UserID,
 			"userName":        l.UserName,
+			"internalId":      l.InternalID,
+			"externalId":      l.ExternalID,
 			"wetrakrUsername": l.WeTrakrUsername,
 			"linkedAt":        timeLocalText(l.LinkedAt),
 			"lastScrobbleAt":  timeText(l.LastScrobbleAt),
@@ -376,3 +381,67 @@ func contextWithTimeout(parent context.Context, d time.Duration) (context.Contex
 
 var _ = fmt.Sprintf
 var _ = errors.New
+
+// handleAdminDiagnose 只读检查：列出某链接在 WeTrakr 侧能看到的数据量，便于确认上传是否落库。
+func (a *application) handleAdminDiagnose(h *sdk.Host, r *sdk.Request) *sdk.Response {
+	raw := strings.TrimSpace(r.Query.Get("userId"))
+	l := a.findLink(raw, "")
+	if l == nil && raw != "" {
+		l = a.findLink("", raw)
+	}
+	if l == nil {
+		return fail(http.StatusNotFound, "没有这个用户的 WeTrakr 链接，请传 userId")
+	}
+	cfg := h.Config()
+	client := a.wtClient(cfg)
+	server := h.Server()
+	sctx := &syncContext{Token: l.Token, UserID: l.UserID, UserName: l.UserName,
+		ServerID: server.ID, ServerName: server.Name, ServerVersion: server.Version}
+	ctx, cancel := contextWithTimeout(a.ctx, 45*time.Second)
+	defer cancel()
+	status, err := client.getStatus(ctx, sctx)
+	if err != nil {
+		return fail(http.StatusBadGateway, "读取 WeTrakr 状态失败："+err.Error())
+	}
+	counts := map[string]int{}
+	samples := map[string][]map[string]any{}
+	for _, section := range snapshotSections {
+		cursor := ""
+		for pageN := 0; pageN < 200; pageN++ {
+			page, err := client.getSnapshot(ctx, sctx, section, cursor)
+			if err != nil {
+				return fail(http.StatusBadGateway, "读取 WeTrakr 快照失败（"+section+"）："+err.Error())
+			}
+			counts[section] += len(page.Titles)
+			for _, row := range page.Titles {
+				if len(samples[section]) >= 3 {
+					break
+				}
+				samples[section] = append(samples[section], map[string]any{
+					"type": row.Type, "ids": row.Ids, "season": row.Season, "episode": row.Episode,
+					"watched": row.Watched, "favorite": row.Favorite, "rating": row.Rating,
+				})
+			}
+			if page.NextCursor == "" {
+				break
+			}
+			cursor = page.NextCursor
+		}
+	}
+	username := ""
+	var settings any
+	maxBatch := 0
+	if status != nil {
+		username = status.Username
+		maxBatch = status.MaxBatch
+		if status.Settings != nil {
+			settings = status.Settings.Sync
+		}
+	}
+	return sdk.JSON(http.StatusOK, map[string]any{
+		"ok": true, "userId": l.UserID, "userName": l.UserName,
+		"internalId": l.InternalID, "externalId": l.ExternalID, "wetrakrUsername": username,
+		"maxBatch": maxBatch, "settings": settings,
+		"counts": counts, "samples": samples,
+	})
+}

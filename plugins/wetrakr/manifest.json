@@ -1,7 +1,7 @@
 {
   "id": "wetrakr",
   "name": "WeTrakr",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "protocol": 1,
   "description": "把 NovaEmby 的播放、观看记录、续播点、收藏和评分同步到 WeTrakr（wetrakr.com），并把在其他地方观看的记录写回 NovaEmby。WeTrakr 官方 Emby 插件（.NET DLL）不能直接在 NovaEmby 运行，这是用 NovaEmby 插件协议 1 重写的版本；实时播放上报开箱即用，双向同步需要填写 NovaEmby 的 API Key。",
   "author": "richard3025",
@@ -88,6 +88,11 @@
     {
       "method": "POST",
       "path": "/api/wetrakr/admin/reset",
+      "auth": "admin"
+    },
+    {
+      "method": "GET",
+      "path": "/api/wetrakr/admin/diagnose",
       "auth": "admin"
     }
   ],
