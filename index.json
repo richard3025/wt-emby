@@ -1,0 +1,28 @@
+{
+  "formatVersion": 1,
+  "name": "richard3025/wt-emby 的插件",
+  "plugins": [
+    {
+      "id": "wetrakr",
+      "name": "WeTrakr",
+      "description": "把 NovaEmby 的播放、观看记录、续播点、收藏和评分同步到 WeTrakr（wetrakr.com），并把在其他地方观看的记录写回 NovaEmby。WeTrakr 官方 Emby 插件（.NET DLL）不能直接在 NovaEmby 运行，这是用 NovaEmby 插件协议 1 重写的版本；实时播放上报开箱即用，双向同步需要填写 NovaEmby 的 API Key。",
+      "author": "richard3025",
+      "homepage": "https://github.com/richard3025/wt-emby",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "protocol": 1,
+          "minServerVersion": "0.17.73",
+          "platforms": [
+            "linux/amd64",
+            "linux/arm64"
+          ],
+          "url": "https://github.com/richard3025/wt-emby/releases/download/wetrakr-v0.1.0/wetrakr-0.1.0.zip",
+          "sha256": "cd924e66d37e106e350fdbaa8c7461d99d02ea8be2df28d6452d61015c79455c",
+          "size": 5082385,
+          "releasedAt": 1797864436
+        }
+      ]
+    }
+  ]
+}
