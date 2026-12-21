@@ -220,6 +220,8 @@ func (a *application) syncUser(h *sdk.Host, userID string, mode syncMode, parent
 	if err != nil {
 		return res, err
 	}
+	// 记下宿主对外 User.Id，后续按 ID 查找，用户名变化也不影响同步。
+	a.attachExternalID(l.UserID, user.ID)
 
 	writeLink := func(result syncResult) {
 		now := time.Now()

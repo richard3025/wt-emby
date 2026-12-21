@@ -1,7 +1,7 @@
 {
   "id": "wetrakr",
   "name": "WeTrakr",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "protocol": 1,
   "description": "把 NovaEmby 的播放、观看记录、续播点、收藏和评分同步到 WeTrakr（wetrakr.com），并把在其他地方观看的记录写回 NovaEmby。WeTrakr 官方 Emby 插件（.NET DLL）不能直接在 NovaEmby 运行，这是用 NovaEmby 插件协议 1 重写的版本；实时播放上报开箱即用，双向同步需要填写 NovaEmby 的 API Key。",
   "author": "richard3025",
@@ -15,6 +15,8 @@
     "playback.started",
     "playback.paused",
     "playback.stopped",
+    "user.created",
+    "user.updated",
     "user.deleted"
   ],
   "routes": [
@@ -128,7 +130,7 @@
       "key": "serverUrl",
       "type": "string",
       "label": "NovaEmby 地址（服务端调用）",
-      "description": "插件读写用户观看数据时访问本机 NovaEmby 的地址，例如 http://127.0.0.1:8098。可在 NovaEmby 控制台确认端口；留空则只做实时播放上报。",
+      "description": "插件读写用户观看数据时访问本机 NovaEmby 的地址，例如 http://127.0.0.1:8098（插件直连该地址，不走代理）。可在 NovaEmby 控制台确认端口；留空则只做实时播放上报。",
       "default": "",
       "maxLength": 200,
       "placeholder": "http://127.0.0.1:8098"

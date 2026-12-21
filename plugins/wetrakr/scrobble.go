@@ -163,14 +163,16 @@ func (a *application) clearPause(sessionKey string) {
 
 func (a *application) event(h *sdk.Host, ev sdk.Event) {
 	switch ev.Name {
-	case "user.deleted":
-		a.handleUserDeleted(h, ev)
+	case "user.created", "user.updated", "user.deleted":
+		a.handleUserEvent(h, ev)
 	case "playback.started", "playback.paused", "playback.stopped":
 		a.handlePlayback(h, ev)
 	}
 }
 
-func (a *application) handleUserDeleted(h *sdk.Host, ev sdk.Event) {
+// handleUserEvent 维护「账号主键 → 用户名」目录，并在用户改名时更新已链接账号的名字。
+// 事件里的 UserID 是 NovaEmby 账号主键；管理员用对外 User.Id 链接的账号会在这里补上主键。
+func (a *application) handleUserEvent(h *sdk.Host, ev sdk.Event) {
 	dec := json.NewDecoder(bytes.NewReader(ev.Data))
 	dec.UseNumber()
 	var root map[string]any
@@ -182,20 +184,60 @@ func (a *application) handleUserDeleted(h *sdk.Host, ev sdk.Event) {
 	if id == "" && name == "" {
 		return
 	}
+	deleted := ev.Name == "user.deleted"
 	a.mu.Lock()
-	target := id
-	if l := a.findLinkLocked(id, name); l != nil {
-		target = l.UserID
+	oldName := ""
+	if id != "" {
+		oldName = a.userNames[id]
 	}
-	a.removeLinkLocked(target)
-	delete(a.clocks, target)
+	if a.userNames == nil {
+		a.userNames = map[string]string{}
+	}
+	if deleted {
+		delete(a.userNames, id)
+	} else if id != "" && name != "" {
+		a.userNames[id] = name
+	}
+	out := a.links[:0]
+	var removed []string
+	for _, l := range a.links {
+		if l == nil {
+			continue
+		}
+		matched := (id != "" && l.matchesID(id)) ||
+			(name != "" && strings.EqualFold(strings.TrimSpace(l.UserName), name)) ||
+			(oldName != "" && strings.EqualFold(strings.TrimSpace(l.UserName), oldName))
+		if deleted && matched {
+			removed = append(removed, l.UserID)
+			delete(a.clocks, l.UserID)
+			continue
+		}
+		if !deleted && matched {
+			if id != "" && l.InternalID == "" {
+				l.InternalID = id
+			}
+			if name != "" {
+				l.UserName = name
+			}
+		}
+		out = append(out, l)
+	}
+	a.links = out
+	a.saveLinksLocked()
+	a.saveUsersLocked()
 	a.mu.Unlock()
-	if target != "" {
-		a.resetState(target)
+	for _, rid := range removed {
+		a.resetState(rid)
+		a.removePending(rid)
 	}
-	a.removePending(target)
-	a.saveLinks()
-	h.Info("WeTrakr：用户已删除，链接已移除", "user", target)
+	if h == nil {
+		return
+	}
+	if deleted {
+		h.Info("WeTrakr：用户已删除，链接与目录已清理", "user", id, "links", len(removed))
+	} else if name != "" && oldName != "" && oldName != name {
+		h.Info("WeTrakr：用户已改名，链接已更新", "user", id, "from", oldName, "to", name)
+	}
 }
 
 func (a *application) handlePlayback(h *sdk.Host, ev sdk.Event) {
@@ -214,6 +256,8 @@ func (a *application) handlePlayback(h *sdk.Host, ev sdk.Event) {
 		h.Debug("WeTrakr：无法解析播放事件", "event", ev.Name, "error", err.Error())
 		return
 	}
+	// 播放事件里的 UserID 是账号主键，顺手记进用户目录，便于管理员按对外 ID 链接和改名匹配。
+	a.rememberUser(info.userID, info.userName)
 
 	eventName := ""
 	switch ev.Name {
@@ -236,6 +280,7 @@ func (a *application) handlePlayback(h *sdk.Host, ev sdk.Event) {
 	if l == nil || l.Invalid || l.Token == "" {
 		return
 	}
+	a.attachInternalID(l.UserID, info.userID)
 	a.noteActive(l.UserID)
 	if eventName == "PlaybackStart" {
 		a.pendingSyncSoon(l.UserID)

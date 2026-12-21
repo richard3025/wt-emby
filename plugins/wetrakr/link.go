@@ -28,7 +28,7 @@ func (a *application) removePending(userID string) {
 	delete(a.pending, userID)
 }
 
-func (a *application) startConnect(h *sdk.Host, userID, userName string) (map[string]any, error) {
+func (a *application) startConnect(h *sdk.Host, userID, userName, internalID string) (map[string]any, error) {
 	userID = strings.TrimSpace(userID)
 	if userID == "" {
 		return nil, errors.New("缺少用户 ID")
@@ -63,6 +63,7 @@ func (a *application) startConnect(h *sdk.Host, userID, userName string) (map[st
 		ExpiresAt:       time.Now().Add(time.Duration(expires) * time.Second),
 		Interval:        interval,
 		UserName:        userName,
+		InternalID:      internalID,
 	}
 	a.mu.Unlock()
 	return map[string]any{
@@ -104,14 +105,29 @@ func (a *application) pollConnect(h *sdk.Host, userID, userName string) (map[str
 	}
 	a.removePending(userID)
 
+	a.mu.Lock()
+	internalID := p.InternalID
+	oldName := p.UserName
+	if internalID == "" {
+		internalID = a.internalIDForNameLocked(userName)
+	}
+	if userName == "" {
+		userName = oldName
+	}
 	nl := &link{
 		UserID:          userID,
 		UserName:        userName,
+		InternalID:      internalID,
 		Token:           tok.AccessToken,
 		WeTrakrUsername: tok.Username,
 		LinkedAt:        time.Now(),
 	}
-	a.mu.Lock()
+	if internalID != "" && userName != "" {
+		if a.userNames == nil {
+			a.userNames = map[string]string{}
+		}
+		a.userNames[internalID] = userName
+	}
 	// 同一个 WeTrakr 账号只会保留一个绑定（新绑定会让旧 token 失效）。
 	var stale []string
 	for _, l := range a.links {
@@ -126,6 +142,7 @@ func (a *application) pollConnect(h *sdk.Host, userID, userName string) (map[str
 	a.mu.Unlock()
 
 	a.saveLinks()
+	a.saveUsers()
 	a.resetState(userID)
 	a.resetClock(userID)
 	go a.syncAsync(h, userID, syncFull)

@@ -17,6 +17,8 @@ import (
 type link struct {
 	UserID          string     `json:"userId"`
 	UserName        string     `json:"userName"`
+	ExternalID      string     `json:"externalId,omitempty"` // Emby 兼容 API 对外 User.Id
+	InternalID      string     `json:"internalId,omitempty"` // NovaEmby 账号主键（事件里的 UserID）
 	Token           string     `json:"token"`
 	WeTrakrUsername string     `json:"wetrakrUsername,omitempty"`
 	LinkedAt        time.Time  `json:"linkedAt"`
@@ -37,6 +39,7 @@ type pendingLink struct {
 	ExpiresAt       time.Time
 	Interval        int
 	UserName        string
+	InternalID      string // 自己链接时已知的 NovaEmby 账号主键
 }
 
 type userClock struct {
@@ -52,10 +55,11 @@ type application struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	mu      sync.Mutex
-	links   []*link
-	pending map[string]*pendingLink
-	clocks  map[string]*userClock
+	mu        sync.Mutex
+	links     []*link
+	pending   map[string]*pendingLink
+	clocks    map[string]*userClock
+	userNames map[string]string // NovaEmby 账号主键 → 用户名（来自 user.* / playback.* 事件）
 
 	syncMu    sync.Mutex
 	pauseMu   sync.Mutex
@@ -112,6 +116,7 @@ func (a *application) init(h *sdk.Host) error {
 	a.ctx, a.cancel = context.WithCancel(context.Background())
 	a.pending = map[string]*pendingLink{}
 	a.clocks = map[string]*userClock{}
+	a.userNames = map[string]string{}
 	a.liveSent = map[string]time.Time{}
 	a.playing = map[string]bool{}
 	a.paused = map[string]bool{}
@@ -119,6 +124,7 @@ func (a *application) init(h *sdk.Host) error {
 		return err
 	}
 	a.loadLinks()
+	a.loadUsers()
 	if page, err := readPageAsset(); err == nil {
 		a.pageHTML = page
 	} else {
@@ -154,6 +160,7 @@ func (a *application) shutdown(h *sdk.Host) {
 	case <-time.After(1800 * time.Millisecond):
 	}
 	a.saveLinks()
+	a.saveUsers()
 }
 
 // ───── 链接持久化 ─────
@@ -194,11 +201,21 @@ func (a *application) saveLinksLocked() {
 	}
 }
 
+func (l *link) matchesID(id string) bool {
+	id = strings.TrimSpace(id)
+	if l == nil || id == "" {
+		return false
+	}
+	return strings.EqualFold(l.UserID, id) ||
+		(l.InternalID != "" && strings.EqualFold(l.InternalID, id)) ||
+		(l.ExternalID != "" && strings.EqualFold(l.ExternalID, id))
+}
+
 func (a *application) findLinkLocked(id, name string) *link {
 	id = strings.TrimSpace(id)
 	name = strings.TrimSpace(name)
 	for _, l := range a.links {
-		if id != "" && l.UserID == id {
+		if l != nil && l.matchesID(id) {
 			return l
 		}
 	}
@@ -269,6 +286,129 @@ func (a *application) markLinkInvalid(id string) {
 	}
 }
 
+// ───── 用户目录（账号主键 → 用户名） ─────
+
+type userNamesFile struct {
+	Users map[string]string `json:"users"`
+}
+
+func (a *application) usersPath() string { return filepath.Join(a.h.DataDir(), "users.json") }
+
+func (a *application) loadUsers() {
+	b, err := os.ReadFile(a.usersPath())
+	if err != nil {
+		return
+	}
+	var f userNamesFile
+	if err := jsonUnmarshal(b, &f); err != nil {
+		return
+	}
+	if f.Users != nil {
+		a.userNames = f.Users
+	}
+}
+
+func (a *application) saveUsers() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.saveUsersLocked()
+}
+
+func (a *application) saveUsersLocked() {
+	if a.h == nil {
+		return
+	}
+	if a.userNames == nil {
+		return
+	}
+	b, err := jsonMarshal(userNamesFile{Users: a.userNames})
+	if err != nil {
+		return
+	}
+	path := a.usersPath()
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err == nil {
+		_ = os.Rename(tmp, path)
+	}
+}
+
+// internalIDForNameLocked 按用户名查账号主键；重名时不猜。
+func (a *application) internalIDForNameLocked(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+	found := ""
+	for id, n := range a.userNames {
+		if strings.EqualFold(strings.TrimSpace(n), name) {
+			if found != "" && found != id {
+				return ""
+			}
+			found = id
+		}
+	}
+	return found
+}
+
+// rememberUser 记下事件里出现的「账号主键 → 用户名」，供管理员链接与改名时匹配。
+func (a *application) rememberUser(id, name string) {
+	id = strings.TrimSpace(id)
+	name = strings.TrimSpace(name)
+	if id == "" || name == "" {
+		return
+	}
+	a.mu.Lock()
+	if a.userNames == nil {
+		a.userNames = map[string]string{}
+	}
+	changed := a.userNames[id] != name
+	a.userNames[id] = name
+	if changed {
+		a.saveUsersLocked()
+	}
+	a.mu.Unlock()
+}
+
+// attachInternalID 把事件里的账号主键补到链接上（管理员用对外 ID 链接的用户会用到）。
+func (a *application) attachInternalID(linkID, internalID string) {
+	linkID = strings.TrimSpace(linkID)
+	internalID = strings.TrimSpace(internalID)
+	if linkID == "" || internalID == "" {
+		return
+	}
+	a.mu.Lock()
+	l := a.findLinkLocked(linkID, "")
+	changed := false
+	if l != nil && l.InternalID != internalID {
+		l.InternalID = internalID
+		changed = true
+	}
+	if changed {
+		a.saveLinksLocked()
+	}
+	a.mu.Unlock()
+}
+
+// attachExternalID 缓存宿主对外 User.Id，减少之后按用户名的查找。
+func (a *application) attachExternalID(linkID, externalID string) {
+	linkID = strings.TrimSpace(linkID)
+	externalID = strings.TrimSpace(externalID)
+	if linkID == "" || externalID == "" {
+		return
+	}
+	a.mu.Lock()
+	l := a.findLinkLocked(linkID, "")
+	changed := false
+	if l != nil && l.ExternalID != externalID {
+		l.ExternalID = externalID
+		changed = true
+	}
+	if changed {
+		a.saveLinksLocked()
+	}
+	a.mu.Unlock()
+}
+
 // ───── 每用户同步状态文件 ─────
 
 func (a *application) statePath(userID string) string {
@@ -310,6 +450,9 @@ func (a *application) saveState(userID string, st *userState) {
 }
 
 func (a *application) resetState(userID string) {
+	if a.h == nil {
+		return
+	}
 	_ = os.Remove(a.statePath(userID))
 }
 

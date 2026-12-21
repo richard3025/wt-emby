@@ -42,18 +42,34 @@ func (a *application) routes() map[string]sdk.HandlerFunc {
 			go a.syncAsync(h, l.UserID, syncFull)
 			return sdk.JSON(http.StatusOK, map[string]any{"ok": true})
 		},
-		"GET /api/wetrakr/status":                func(h *sdk.Host, r *sdk.Request) *sdk.Response { return a.handleAdminStatus(h, r) },
-		"POST /api/wetrakr/admin/connect/start":  func(h *sdk.Host, r *sdk.Request) *sdk.Response { return a.handleAdminConnectStart(h, r) },
-		"POST /api/wetrakr/admin/connect/poll":   func(h *sdk.Host, r *sdk.Request) *sdk.Response { return a.handleAdminConnectPoll(h, r) },
-		"POST /api/wetrakr/admin/connect/cancel": func(h *sdk.Host, r *sdk.Request) *sdk.Response { return a.handleAdminCancel(r) },
-		"POST /api/wetrakr/admin/disconnect":     func(h *sdk.Host, r *sdk.Request) *sdk.Response { return a.handleAdminDisconnect(r) },
-		"POST /api/wetrakr/admin/sync":           func(h *sdk.Host, r *sdk.Request) *sdk.Response { return a.handleAdminSync(h, r) },
-		"POST /api/wetrakr/admin/reset":          func(h *sdk.Host, r *sdk.Request) *sdk.Response { return a.handleAdminReset(r) },
+		"GET /api/wetrakr/status":               func(h *sdk.Host, r *sdk.Request) *sdk.Response { return adminOnly(a.handleAdminStatus)(h, r) },
+		"POST /api/wetrakr/admin/connect/start": func(h *sdk.Host, r *sdk.Request) *sdk.Response { return adminOnly(a.handleAdminConnectStart)(h, r) },
+		"POST /api/wetrakr/admin/connect/poll":  func(h *sdk.Host, r *sdk.Request) *sdk.Response { return adminOnly(a.handleAdminConnectPoll)(h, r) },
+		"POST /api/wetrakr/admin/connect/cancel": func(h *sdk.Host, r *sdk.Request) *sdk.Response {
+			return adminOnly(func(h *sdk.Host, r *sdk.Request) *sdk.Response { return a.handleAdminCancel(r) })(h, r)
+		},
+		"POST /api/wetrakr/admin/disconnect": func(h *sdk.Host, r *sdk.Request) *sdk.Response {
+			return adminOnly(func(h *sdk.Host, r *sdk.Request) *sdk.Response { return a.handleAdminDisconnect(r) })(h, r)
+		},
+		"POST /api/wetrakr/admin/sync": func(h *sdk.Host, r *sdk.Request) *sdk.Response { return adminOnly(a.handleAdminSync)(h, r) },
+		"POST /api/wetrakr/admin/reset": func(h *sdk.Host, r *sdk.Request) *sdk.Response {
+			return adminOnly(func(h *sdk.Host, r *sdk.Request) *sdk.Response { return a.handleAdminReset(r) })(h, r)
+		},
 	}
 }
 
 func fail(status int, msg string) *sdk.Response {
 	return sdk.JSON(status, map[string]any{"ok": false, "error": msg})
+}
+
+// adminOnly 在宿主 auth=admin 之外再校验一次，防御路由配置被改错。
+func adminOnly(fn sdk.HandlerFunc) sdk.HandlerFunc {
+	return func(h *sdk.Host, r *sdk.Request) *sdk.Response {
+		if r != nil && r.User != nil && !r.User.IsAdmin && !r.User.IsAPIKey {
+			return fail(http.StatusForbidden, "需要管理员")
+		}
+		return fn(h, r)
+	}
 }
 
 type idBody struct {
@@ -123,6 +139,12 @@ func (a *application) handleMe(h *sdk.Host, r *sdk.Request) *sdk.Response {
 	if id == "" && name == "" {
 		return fail(http.StatusUnauthorized, "未登录")
 	}
+	if r.User != nil && r.User.ID != "" && r.User.Name != "" {
+		a.rememberUser(r.User.ID, r.User.Name)
+		if l := a.findLink(r.User.ID, r.User.Name); l != nil {
+			a.attachInternalID(l.UserID, r.User.ID)
+		}
+	}
 	st := a.statusFor(id, name)
 	return sdk.JSON(http.StatusOK, map[string]any{
 		"ok":            true,
@@ -137,7 +159,7 @@ func (a *application) handleSelfConnectStart(h *sdk.Host, r *sdk.Request) *sdk.R
 	if r.User == nil || (r.User.ID == "" && r.User.Name == "") {
 		return fail(http.StatusUnauthorized, "未登录")
 	}
-	res, err := a.startConnect(h, a.selfKey(r), r.User.Name)
+	res, err := a.startConnect(h, a.selfKey(r), r.User.Name, r.User.ID)
 	if err != nil {
 		return fail(http.StatusBadGateway, err.Error())
 	}
@@ -169,7 +191,7 @@ func (a *application) handleAdminConnectStart(h *sdk.Host, r *sdk.Request) *sdk.
 			cancel()
 		}
 	}
-	res, err := a.startConnect(h, b.UserID, b.UserName)
+	res, err := a.startConnect(h, b.UserID, b.UserName, "")
 	if err != nil {
 		return fail(http.StatusBadGateway, err.Error())
 	}

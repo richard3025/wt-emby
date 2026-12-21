@@ -80,6 +80,7 @@
   - 读取 NovaEmby 的已看 / 收藏 / 续播 / 点赞条目，与上次状态比较，把变化按 WeTrakr 的 import 协议分批上传（首轮 `initial`，之后 `incremental`）。
   - 拉取 WeTrakr 的 changes（首次先取 tracks / ratings / favorites 快照），按外部 ID 匹配本地电影/剧集/单集，写回 `Played`、`IsFavorite`、`Rating`、`PlaybackPositionTicks`。写入失败时退回到 `PlayedItems` / `FavoriteItems` 专用接口。
   - 无变化时指数退避，最长 `maxCheckIntervalHours`；有人开始播放时会提前检查。
+- **用户身份**：链接同时记录 NovaEmby 账号主键与 Emby 兼容 API 的对外 `User.Id`，并订阅 `user.created` / `user.updated` / `user.deleted` 维护用户目录。用户改名后链接会自动更新，同步优先按对外 ID 查找，不再只依赖用户名。
 - **时区**：`LastPlayedDate`、`since` 等按 UTC 处理；页面显示按浏览器本地时间。
 
 ## 已知限制 / 排错
@@ -120,4 +121,5 @@ assets/page.html  插件页面（Vanilla JS，跟随明暗）
 ## 致谢与许可
 
 - 功能设计参考官方插件 [wetrakr/wetrakr-emby](https://github.com/wetrakr/wetrakr-emby)（MIT）v0.4.4 与 WeTrakr 的 Emby 集成 API。
+- 用户 ID 映射（账号主键 ↔ 对外 `User.Id`）和「访问宿主 API 不走代理」的做法参考了殊途的 [playback-reporting](https://github.com/shutu777/novaemby-plugins/tree/main/plugins/playback-reporting)。
 - 插件模板、SDK、打包工具和工作流来自 [Mzxya/novaemby-plugins](https://github.com/Mzxya/novaemby-plugins)。

@@ -23,6 +23,19 @@ type embyClient struct {
 	hc   *http.Client
 }
 
+// embyHTTPClient 访问本机 NovaEmby 时明确不走代理：宿主的 HTTP_PROXY 可能用于刮削外网，
+// 把 127.0.0.1 的请求交给代理会失败（参考 playback-reporting 的做法）。
+var embyHTTPClient = func() *http.Client {
+	tr, _ := http.DefaultTransport.(*http.Transport)
+	if tr != nil {
+		tr = tr.Clone()
+	} else {
+		tr = &http.Transport{}
+	}
+	tr.Proxy = nil
+	return &http.Client{Timeout: 60 * time.Second, Transport: tr}
+}()
+
 func newEmbyClient(cfg sdk.Config) *embyClient {
 	base := strings.TrimSpace(cfg.String("serverUrl"))
 	key := strings.TrimSpace(cfg.String("apiKey"))
@@ -32,7 +45,7 @@ func newEmbyClient(cfg sdk.Config) *embyClient {
 	return &embyClient{
 		base: strings.TrimRight(base, "/"),
 		key:  key,
-		hc:   &http.Client{Timeout: 60 * time.Second},
+		hc:   embyHTTPClient,
 	}
 }
 
@@ -154,6 +167,12 @@ func (c *embyClient) resolveUser(ctx context.Context, link *link) (*embyUser, er
 	users, err := c.listUsers(ctx)
 	if err != nil {
 		return nil, err
+	}
+	// 已知对外 User.Id 时优先用它：账号改名也不会失联。
+	if link.ExternalID != "" {
+		if u, err := pickUser(users, link.ExternalID, ""); err == nil {
+			return u, nil
+		}
 	}
 	return pickUser(users, link.UserID, link.UserName)
 }

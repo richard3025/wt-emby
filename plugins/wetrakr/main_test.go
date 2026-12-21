@@ -2,10 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Mzxya/novaemby-plugins/sdk"
 )
 
 func TestExtIDsFromProviders(t *testing.T) {
@@ -135,5 +138,85 @@ func TestPageAssetExists(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Fatalf("page missing %q", want)
 		}
+	}
+}
+
+func TestLinkMatchesInternalAndExternalIDs(t *testing.T) {
+	l := &link{UserID: "ext", InternalID: "int", ExternalID: "ext"}
+	for _, id := range []string{"ext", "int", "EXT", " int "} {
+		if !l.matchesID(id) {
+			t.Fatalf("matchesID(%q) = false", id)
+		}
+	}
+	if l.matchesID("other") || l.matchesID("") {
+		t.Fatal("unexpected match")
+	}
+
+	app := &application{
+		links: []*link{
+			{UserID: "ext1", ExternalID: "ext1", InternalID: "int1", UserName: "Alice"},
+			{UserID: "int2", InternalID: "int2", UserName: "Bob"},
+		},
+		userNames: map[string]string{"int1": "Alice", "int2": "Bob"},
+	}
+	if got := app.findLinkLocked("int1", ""); got == nil || got.UserName != "Alice" {
+		t.Fatalf("internal id did not resolve: %+v", got)
+	}
+	if got := app.findLinkLocked("ext1", ""); got == nil || got.UserName != "Alice" {
+		t.Fatalf("external id did not resolve: %+v", got)
+	}
+	if got := app.findLinkLocked("", " bob "); got == nil || got.UserID != "int2" {
+		t.Fatalf("name did not resolve: %+v", got)
+	}
+	if got := app.internalIDForNameLocked("Alice"); got != "int1" {
+		t.Fatalf("internalIDForNameLocked = %q", got)
+	}
+}
+
+func TestUserRenameUpdatesLink(t *testing.T) {
+	app := &application{
+		links:     []*link{{UserID: "int1", InternalID: "int1", UserName: "Old"}},
+		userNames: map[string]string{"int1": "Old"},
+	}
+	ev := sdk.Event{Name: "user.updated", Data: []byte(`{"UserID":"int1","UserName":"New"}`)}
+	app.handleUserEvent(nil, ev)
+	if len(app.links) != 1 || app.links[0].UserName != "New" {
+		t.Fatalf("link not renamed: %+v", app.links)
+	}
+	if app.userNames["int1"] != "New" {
+		t.Fatalf("directory not updated: %+v", app.userNames)
+	}
+	// 用户删除：链接与目录一起清掉
+	del := sdk.Event{Name: "user.deleted", Data: []byte(`{"UserID":"int1","UserName":"New"}`)}
+	app.handleUserEvent(nil, del)
+	if len(app.links) != 0 || len(app.userNames) != 0 {
+		t.Fatalf("delete did not clean up: links=%+v users=%+v", app.links, app.userNames)
+	}
+}
+
+func TestUserUpdatedMatchesAdminLinkedByOldName(t *testing.T) {
+	app := &application{
+		links:     []*link{{UserID: "external-id", ExternalID: "external-id", UserName: "Old"}},
+		userNames: map[string]string{"internal-id": "Old"},
+	}
+	ev := sdk.Event{Name: "user.updated", Data: []byte(`{"UserID":"internal-id","UserName":"New"}`)}
+	app.handleUserEvent(nil, ev)
+	if len(app.links) != 1 {
+		t.Fatalf("links = %+v", app.links)
+	}
+	if app.links[0].UserName != "New" || app.links[0].InternalID != "internal-id" {
+		t.Fatalf("admin link not bridged to internal id: %+v", app.links[0])
+	}
+}
+
+func TestEmbyClientBypassesProxy(t *testing.T) {
+	cfg := sdk.Config{"serverUrl": "http://127.0.0.1:8098", "apiKey": "k"}
+	c := newEmbyClient(cfg)
+	if c == nil {
+		t.Fatal("client should be configured")
+	}
+	tr, ok := c.hc.Transport.(*http.Transport)
+	if !ok || tr.Proxy != nil {
+		t.Fatalf("local Emby calls must not use the configured proxy: %#v", c.hc.Transport)
 	}
 }
