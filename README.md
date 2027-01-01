@@ -80,6 +80,7 @@
   - 读取 NovaEmby 的已看 / 收藏 / 续播 / 点赞条目，与上次状态比较，把变化按 WeTrakr 的 import 协议分批上传（首轮 `initial`，之后 `incremental`）。
   - 拉取 WeTrakr 的 changes（首次先取 tracks / ratings / favorites 快照），按外部 ID 匹配本地电影/剧集/单集，写回 `Played`、`IsFavorite`、`Rating`、`PlaybackPositionTicks`。写入失败时退回到 `PlayedItems` / `FavoriteItems` 专用接口。
   - 无变化时指数退避，最长 `maxCheckIntervalHours`；有人开始播放时会提前检查。
+- **插件页面 CSRF**：兼容 NovaEmby 0.18.13 起的按实例 Cookie 名（`nova_csrf_<sid8>`，从响应头 `X-Nova-CSRF-Cookie` / `localStorage['nova.csrf_cookie']` 获取），并回退旧名 `nova_csrf`；写请求 401 时会自动刷新后重试一次。
 - **用户身份**：链接同时记录 NovaEmby 账号主键与 Emby 兼容 API 的对外 `User.Id`，并订阅 `user.created` / `user.updated` / `user.deleted` 维护用户目录。用户改名后链接会自动更新，同步优先按对外 ID 查找，不再只依赖用户名。
 - **时区**：`LastPlayedDate`、`since` 等按 UTC 处理；页面显示按浏览器本地时间。
 

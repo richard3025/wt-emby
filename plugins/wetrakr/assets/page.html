@@ -150,13 +150,37 @@
   var meData = null;
   var pollTimer = null;
   var reloadTimer = null;
+  var csrfCookieName = '';
 
-  function csrf() {
-    var m = document.cookie.match(/(?:^|; )nova_csrf=([^;]*)/);
+  // NovaEmby 0.18.13 起，同一主机多实例部署时 CSRF Cookie 名按实例派生为
+  // nova_csrf_<sid8>（旧名 nova_csrf 仍兼容）；宿主在所有插件响应头返回
+  // X-Nova-CSRF-Cookie，Web 主站还会写入 localStorage 的 nova.csrf_cookie。
+  // 这里按官方规范优先读本实例的名字，再回退旧名。
+  function readCookie(name) {
+    var m = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
     return m ? decodeURIComponent(m[1]) : '';
   }
 
-  function api(path, method, body) {
+  function rememberCsrfCookie(res) {
+    try {
+      var hdr = (res.headers.get('X-Nova-CSRF-Cookie') || '').trim();
+      if (/^nova_csrf(?:_[0-9a-f]{8})?$/.test(hdr)) csrfCookieName = hdr;
+    } catch (e) {}
+  }
+
+  function csrf() {
+    var name = csrfCookieName;
+    if (!name) {
+      try { name = localStorage.getItem('nova.csrf_cookie') || ''; } catch (e) {}
+    }
+    if (/^nova_csrf(?:_[0-9a-f]{8})?$/.test(name)) {
+      var v = readCookie(name);
+      if (v) return v;
+    }
+    return readCookie('nova_csrf');
+  }
+
+  function api(path, method, body, retried) {
     method = method || 'GET';
     var opt = { method: method, headers: { Accept: 'application/json' }, credentials: 'same-origin' };
     if (method !== 'GET') opt.headers['X-Nova-CSRF'] = csrf();
@@ -165,6 +189,12 @@
       opt.body = JSON.stringify(body);
     }
     return fetch(path, opt).then(function (r) {
+      rememberCsrfCookie(r);
+      // 写请求因为 CSRF 校验失败（401）时，先用一次 GET 拿到本实例的 Cookie 名再重试一次。
+      if (r.status === 401 && method !== 'GET' && !retried) {
+        return fetch('/api/wetrakr/me', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+          .then(function (probe) { rememberCsrfCookie(probe); return api(path, method, body, true); });
+      }
       return r.text().then(function (t) {
         var d = {};
         try { d = t ? JSON.parse(t) : {}; } catch (e) { d = { error: t || ('HTTP ' + r.status) }; }

@@ -134,7 +134,7 @@ func TestPageAssetExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(b)
-	for _, want := range []string{"/api/wetrakr/me", "/api/wetrakr/status", "X-Nova-CSRF", "wetrakr.com"} {
+	for _, want := range []string{"/api/wetrakr/me", "/api/wetrakr/status", "X-Nova-CSRF", "X-Nova-CSRF-Cookie", "nova.csrf_cookie", "nova_csrf", "wetrakr.com"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("page missing %q", want)
 		}
