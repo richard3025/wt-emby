@@ -10,6 +10,20 @@
       "homepage": "https://github.com/richard3025/wt-emby",
       "versions": [
         {
+          "version": "0.1.4",
+          "protocol": 1,
+          "minServerVersion": "0.17.73",
+          "platforms": [
+            "linux/amd64",
+            "linux/arm64"
+          ],
+          "url": "https://github.com/richard3025/wt-emby/releases/download/wetrakr-v0.1.4/wetrakr-0.1.4.zip",
+          "sha256": "52d9686f749df152aa12062f9f6e0bddb13155544ec6ba1d9f3f15ddf286170d",
+          "size": 5108432,
+          "changelog": "# 0.1.4\n\n按 NovaEmby 0.18.13 起的插件页面规范更新 CSRF 处理：\n\n- 插件页面优先读取本实例派生的 CSRF Cookie 名 `nova_csrf_\u003csid8\u003e`（来自响应头 `X-Nova-CSRF-Cookie` 或 Web 写入的 `localStorage['nova.csrf_cookie']`），再回退旧名 `nova_csrf`；同一主机多实例部署时不再串 Cookie 导致写请求 401。\n- 写请求若仍返回 401（CSRF 校验失败），页面会先用一次 GET 刷新本实例 Cookie 名再自动重试一次。\n- 旧版宿主（\u003c 0.18.13，只有 `nova_csrf`）行为不变，无需额外配置。",
+          "releasedAt": 1798818204
+        },
+        {
           "version": "0.1.3",
           "protocol": 1,
           "minServerVersion": "0.17.73",
